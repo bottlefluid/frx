@@ -52,4 +52,12 @@ contextBridge.exposeInMainWorld('frixionDesktop', {
   },
   // cb(open) when a notification is clicked, or when the overlay opens right after one popped up over a game
   onNotifyOpen: cb => ipcRenderer.on('notify:open', (_e, o) => cb(o || null)),
+  // Jailed PC folder access for Sapphire Code (only folders explicitly chosen via native dialog)
+  codeFs: {
+    pickFolder: () => ipcRenderer.invoke('codefs:pickFolder'),
+    listFiles: folderId => ipcRenderer.invoke('codefs:listFiles', String(folderId || '')),
+    readFile: (folderId, relPath) => ipcRenderer.invoke('codefs:readFile', String(folderId || ''), String(relPath || '')),
+    writeFile: (folderId, relPath, content) => ipcRenderer.invoke('codefs:writeFile', String(folderId || ''), String(relPath || ''), String(content == null ? '' : content)),
+    deleteFile: (folderId, relPath) => ipcRenderer.invoke('codefs:deleteFile', String(folderId || ''), String(relPath || '')),
+  },
 });

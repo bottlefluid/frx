@@ -1,7 +1,7 @@
 {
   "name": "frixion-desktop",
   "productName": "Frixion",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "description": "Frixion for computers: the app window, tray icon and automatic game detection.",
   "main": "main.js",
   "author": "Frixion",
@@ -9,7 +9,7 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/detector.test.js && node test/picker.test.js",
+    "test": "node test/detector.test.js && node test/picker.test.js && node test/codefs.test.js",
     "dist": "electron-builder --publish never"
   },
   "devDependencies": {
@@ -26,6 +26,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "codefs.js",
       "detector.js",
       "games.json",
       "config.json",

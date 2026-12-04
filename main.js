@@ -7,7 +7,9 @@ const path = require('path');
 const fs = require('fs');
 const detector = require('./detector');
 const pickerHelper = require('./picker-sources');
+const { createCodeFs } = require('./codefs');
 const config = require('./config.json');
+const codeFs = createCodeFs({ dialog, fs, path });
 
 const SITE = new URL(config.url);
 const SCAN_EVERY_MS = 12000;
@@ -470,6 +472,17 @@ ipcMain.on('picker:choose', (e, id) => {
 });
 ipcMain.on('picker:cancel', e => { if (fromPicker(e)) closePicker({}); });
 ipcMain.on('picker:refresh', e => { if (fromPicker(e)) refreshPickerSources(pickerReqId); });
+
+const assertMainWindowIpc = e => {
+  if (!win || win.isDestroyed() || e.sender !== win.webContents || !isSiteUrl(e.sender.getURL())) {
+    throw new Error('Unauthorized IPC caller.');
+  }
+};
+ipcMain.handle('codefs:pickFolder', e => { assertMainWindowIpc(e); return codeFs.pickFolder(win); });
+ipcMain.handle('codefs:listFiles', (e, id) => { assertMainWindowIpc(e); return codeFs.listFiles(id); });
+ipcMain.handle('codefs:readFile', (e, id, p) => { assertMainWindowIpc(e); return codeFs.readFile(id, p); });
+ipcMain.handle('codefs:writeFile', (e, id, p, c) => { assertMainWindowIpc(e); return codeFs.writeFile(id, p, c); });
+ipcMain.handle('codefs:deleteFile', (e, id, p) => { assertMainWindowIpc(e); return codeFs.deleteFile(id, p); });
 
 app.on('second-instance', showWindow);
 app.on('will-quit', () => globalShortcut.unregisterAll());
