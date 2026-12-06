@@ -69,10 +69,33 @@ function createWindow(startHidden) {
   win.on('closed', () => { win = null; if (quitting) app.quit(); });
 }
 function showWindow() { if (!win) createWindow(false); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); } }
-// Links to other sites open in the person's normal browser, never inside the app. A page may only go to the Frixion
-// site (the offline page is opened by the app, which doesn't count as the page navigating).
+const isAuthPopupUrl = u => {
+  if (!u || u === 'about:blank') return true;
+  try {
+    const p = new URL(u);
+    if (p.protocol !== 'https:') return false;
+    const h = p.hostname.toLowerCase();
+    if (h === 'puter.com' || h.endsWith('.puter.com')) return true;
+    if (h === 'github.com' && p.pathname.startsWith('/login/oauth')) return true;
+    return false;
+  } catch (e) { return false; }
+};
+// Links to other sites open in the person's normal browser, never inside the app — except Puter/GitHub auth popups
+// needed for SapphireAI & Sapphire Code sign-in.
 function guardNavigation(w) {
-  w.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  w.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAuthPopupUrl(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 540, height: 700, autoHideMenuBar: true, title: 'Sign in',
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+        },
+      };
+    }
+    if (/^https?:/i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
   w.webContents.on('will-navigate', (e, url) => {
     if (isSiteUrl(url)) return;
     e.preventDefault();
