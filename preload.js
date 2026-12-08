@@ -52,6 +52,12 @@ contextBridge.exposeInMainWorld('frixionDesktop', {
   },
   // cb(open) when a notification is clicked, or when the overlay opens right after one popped up over a game
   onNotifyOpen: cb => ipcRenderer.on('notify:open', (_e, o) => cb(o || null)),
+  // Custom app icon & taskbar/dock unread count badge (#124)
+  setAppIcon: dataUrl => ipcRenderer.send('app:setIcon', typeof dataUrl === 'string' ? dataUrl : null),
+  setAppBadge: (count, overlay) => ipcRenderer.send('app:setBadge', {
+    count: Math.max(0, Math.min(999, Math.floor(Number(count) || 0))),
+    overlay: typeof overlay === 'string' ? overlay : null,
+  }),
   // Jailed PC folder access for Sapphire Code (only folders explicitly chosen via native dialog)
   codeFs: {
     pickFolder: () => ipcRenderer.invoke('codefs:pickFolder'),

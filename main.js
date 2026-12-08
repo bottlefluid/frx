@@ -38,12 +38,22 @@ function savePrefs() { try { fs.writeFileSync(prefsFile(), JSON.stringify(prefs)
 
 const isSiteUrl = u => { try { return new URL(u).origin === SITE.origin; } catch (e) { return false; } };
 const iconPath = name => path.join(__dirname, 'build', name);
+const customIconFile = () => path.join(app.getPath('userData'), 'custom-icon.png');
+function activeAppIcon() {
+  try {
+    if (fs.existsSync(customIconFile())) {
+      const img = nativeImage.createFromPath(customIconFile());
+      if (!img.isEmpty()) return img;
+    }
+  } catch (e) {}
+  return iconPath('icon.png');
+}
 
 function createWindow(startHidden) {
   win = new BrowserWindow({
     width: 1280, height: 820, minWidth: 940, minHeight: 560,
     show: false, frame: false, backgroundColor: '#1e1f22', title: 'Frixion',
-    icon: iconPath('icon.png'),
+    icon: activeAppIcon(),
     // backgroundThrottling off: in the tray the window is hidden, and Chromium would otherwise slow the page's timers
     // until its connection to Frixion dropped, so friends saw this person go offline. The page pauses its own
     // animations while the window is hidden (see 'win:visible' below).
@@ -275,7 +285,8 @@ async function showWindowsNotification(n) {
 
 function buildTray() {
   try {
-    const img = nativeImage.createFromPath(iconPath('tray.png'));
+    const custom = activeAppIcon();
+    const img = typeof custom === 'string' ? nativeImage.createFromPath(iconPath('tray.png')) : custom.resize({ width: 32, height: 32 });
     tray = new Tray(process.platform === 'darwin' ? img.resize({ width: 18, height: 18 }) : img);
   } catch (e) { return; }
   tray.setToolTip('Frixion');
@@ -389,6 +400,43 @@ ipcMain.on('win:askMaximized', e => { if (fromSite(e)) win.webContents.send('win
 ipcMain.on('rpc:ready', e => { if (fromSite(e)) { lastSent = 'null'; scanOnce(); } });
 ipcMain.on('presence:askIdle', e => { if (fromSite(e)) { lastIdle = null; checkIdle(); } });
 ipcMain.on('win:askVisible', e => { if (fromSite(e)) sendVisibility(); });
+ipcMain.on('app:setIcon', (e, dataUrl) => {
+  if (!fromSite(e)) return;
+  try {
+    if (!dataUrl) {
+      try { if (fs.existsSync(customIconFile())) fs.unlinkSync(customIconFile()); } catch (_) {}
+      const defWin = nativeImage.createFromPath(iconPath('icon.png'));
+      const defTray = nativeImage.createFromPath(iconPath('tray.png'));
+      if (win && !win.isDestroyed() && !defWin.isEmpty()) win.setIcon(defWin);
+      if (tray && !defTray.isEmpty()) tray.setImage(process.platform === 'darwin' ? defTray.resize({ width: 18, height: 18 }) : defTray);
+      if (app.dock && typeof app.dock.setIcon === 'function' && !defWin.isEmpty()) app.dock.setIcon(defWin);
+      return;
+    }
+    if (typeof dataUrl !== 'string' || !/^data:image\/png;base64,/.test(dataUrl) || dataUrl.length > 400000) return;
+    const img = nativeImage.createFromDataURL(dataUrl);
+    if (img.isEmpty()) return;
+    fs.writeFileSync(customIconFile(), img.toPNG());
+    if (win && !win.isDestroyed()) win.setIcon(img);
+    if (tray) tray.setImage(img.resize(process.platform === 'darwin' ? { width: 18, height: 18 } : { width: 32, height: 32 }));
+    if (app.dock && typeof app.dock.setIcon === 'function') app.dock.setIcon(img);
+  } catch (_) {}
+});
+ipcMain.on('app:setBadge', (e, payload) => {
+  if (!fromSite(e) || !payload || typeof payload !== 'object') return;
+  try {
+    const count = Math.max(0, Math.min(999, Math.floor(Number(payload.count) || 0)));
+    if (win && !win.isDestroyed() && typeof win.setOverlayIcon === 'function') {
+      if (count > 0 && typeof payload.overlay === 'string' && /^data:image\/png;base64,/.test(payload.overlay) && payload.overlay.length < 80000) {
+        const ov = nativeImage.createFromDataURL(payload.overlay);
+        win.setOverlayIcon(ov.isEmpty() ? null : ov, `${count} unread`);
+      } else {
+        win.setOverlayIcon(null, '');
+      }
+    }
+    if (typeof app.setBadgeCount === 'function') app.setBadgeCount(count);
+    if (tray) tray.setToolTip(count > 0 ? `Frixion (${count} unread)` : 'Frixion');
+  } catch (_) {}
+});
 ipcMain.on('rpc:setEnabled', (e, on) => {
   if (!fromSite(e)) return;
   const was = detectionOn; detectionOn = !!on;
