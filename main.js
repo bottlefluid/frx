@@ -564,7 +564,7 @@ app.on('window-all-closed', () => { if (quitting || !tray) app.quit(); });
 app.whenReady().then(() => {
   loadPrefs();
   // Only the permissions Frixion actually uses.
-  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['notifications', 'fullscreen', 'clipboard-sanitized-write', 'media', 'display-capture'].includes(permission) && isSiteUrl(wc.getURL())));
+  session.defaultSession.setPermissionRequestHandler((wc, permission, cb) => cb(['notifications', 'fullscreen', 'clipboard-sanitized-write', 'media', 'display-capture', 'pointerLock'].includes(permission) && isSiteUrl(wc.getURL())));
   session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
     if (!pickerHelper.isAllowedDisplayRequest(request, isSiteUrl)) { callback({}); return; }
     openScreenPicker(callback);
