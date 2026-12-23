@@ -34,5 +34,28 @@ assert.throws(() => codeFs.writeFile(folderId, 'C:\\temp\\evil.txt', 'x'));
 codeFs.deleteFile(folderId, 'nested/hello.txt');
 assert.throws(() => codeFs.readFile(folderId, 'nested/hello.txt'));
 
+// Shortcuts: one that leads out of the folder is refused, whether its target is there, was deleted or never existed.
+let links = true;
+try { fs.symlinkSync(outside, path.join(inside, 'out.txt')); } catch (e) { links = false; }   // Windows only allows this to administrators
+if (links) {
+  const nowhere = path.join(tmp, 'new.txt'), newDir = path.join(tmp, 'newdir');
+  fs.symlinkSync(nowhere, path.join(inside, 'broken.txt'));
+  fs.symlinkSync(newDir, path.join(inside, 'brokendir'));
+  fs.symlinkSync(tmp, path.join(inside, 'up'));
+  fs.symlinkSync(path.join(inside, 'src'), path.join(inside, 'lib'));
+  fs.symlinkSync(inside, path.join(inside, 'src', 'round'));
+  assert.throws(() => codeFs.readFile(folderId, 'out.txt'));
+  for (const p of ['out.txt', 'broken.txt', 'brokendir/x.txt', 'brokendir/deep/x.txt', 'up/x.txt', 'up/newdir/x.txt', 'src/round/broken.txt']) {
+    assert.throws(() => codeFs.writeFile(folderId, p, 'x'), undefined, p);
+  }
+  assert.throws(() => codeFs.deleteFile(folderId, 'out.txt'));
+  assert.ok(!fs.existsSync(nowhere) && !fs.existsSync(newDir) && !fs.existsSync(path.join(tmp, 'x.txt')));
+  assert.strictEqual(fs.readFileSync(outside, 'utf8'), 'TOP_SECRET');
+  // one that stays inside still works, also for a new file in a new folder
+  codeFs.writeFile(folderId, 'lib/more/a.txt', 'inside');
+  assert.strictEqual(codeFs.readFile(folderId, 'src/more/a.txt').content, 'inside');
+  assert.deepStrictEqual(codeFs.listFiles(folderId), ['lib/index.js', 'lib/more/a.txt', 'README.md', 'src/index.js', 'src/more/a.txt']);
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 console.log('codefs.test.js: all checks passed');

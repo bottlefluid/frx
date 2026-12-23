@@ -283,6 +283,23 @@ async function showWindowsNotification(n) {
   setTimeout(done, 5 * 60 * 1000);
 }
 
+// Start with my computer: args is how Windows starts it in the tray, openAsHidden is the Mac way. Windows only finds the entry again
+// when it's asked for with the same args, and an entry switched off in the Task Manager counts as off. Electron can't do it on Linux.
+const AT_LOGIN = { args: ['--hidden'] };
+function startsWithComputer() {
+  const s = app.getLoginItemSettings(AT_LOGIN);
+  return process.platform === 'win32' ? s.executableWillLaunchAtLogin : s.openAtLogin;
+}
+const trayMenu = () => Menu.buildFromTemplate([
+  { label: 'Open Frixion', click: showWindow },
+  ...(updateReady ? [{ label: 'Restart to update to ' + updateReady, click: installUpdate }] : []),
+  { type: 'separator' },
+  ...(process.platform === 'linux' ? [] : [{ label: 'Start with my computer', type: 'checkbox', checked: startsWithComputer(),
+    click: i => app.setLoginItemSettings({ openAtLogin: i.checked, openAsHidden: i.checked, ...AT_LOGIN }) }]),
+  { label: 'Keep running in the tray when I close the window', type: 'checkbox', checked: prefs.closeToTray, click: i => { prefs.closeToTray = i.checked; savePrefs(); } },
+  { type: 'separator' },
+  { label: 'Quit Frixion', click: () => { quitting = true; app.quit(); } },
+]);
 function buildTray() {
   try {
     const custom = activeAppIcon();
@@ -290,19 +307,8 @@ function buildTray() {
     tray = new Tray(process.platform === 'darwin' ? img.resize({ width: 18, height: 18 }) : img);
   } catch (e) { return; }
   tray.setToolTip('Frixion');
-  const menu = () => Menu.buildFromTemplate([
-    { label: 'Open Frixion', click: showWindow },
-    ...(updateReady ? [{ label: 'Restart to update to ' + updateReady, click: installUpdate }] : []),
-    { type: 'separator' },
-    // args is how Windows starts it in the tray; openAsHidden is the Mac way.
-    { label: 'Start with my computer', type: 'checkbox', checked: app.getLoginItemSettings().openAtLogin, click: i => app.setLoginItemSettings({ openAtLogin: i.checked, openAsHidden: i.checked, args: i.checked ? ['--hidden'] : [] }) },
-    { label: 'Keep running in the tray when I close the window', type: 'checkbox', checked: prefs.closeToTray, click: i => { prefs.closeToTray = i.checked; savePrefs(); } },
-    { type: 'separator' },
-    { label: 'Quit Frixion', click: () => { quitting = true; app.quit(); } },
-  ]);
-  tray.setContextMenu(menu());
+  tray.setContextMenu(trayMenu());
   tray.on('click', showWindow);
-  tray.on('right-click', () => tray.setContextMenu(menu()));   // rebuilt so the checkmarks are always current
 }
 
 // ---- Updates: the app checks GitHub Releases, downloads quietly, then restarts into the new version ----
@@ -317,6 +323,7 @@ function setupUpdates() {
   autoUpdater.on('error', () => {});               // offline or no release yet: try again next time
   autoUpdater.on('update-downloaded', (info) => {
     updateReady = info.version;
+    if (tray) tray.setContextMenu(trayMenu());       // now with "Restart to update"
     if (!win || (!win.isVisible() && !win.isMinimized())) {
       // Living in the tray: nobody is looking, so just update, and come back in the tray rather than popping up.
       prefs.startHiddenOnce = true; savePrefs();

@@ -24,6 +24,9 @@ function createCodeFs({ dialog, fs, path }) {
     }
   }
 
+  // (lstat looks at a shortcut itself, existsSync only at what it points to)
+  const exists = p => { try { fs.lstatSync(p); return true; } catch (_) { return false; } };
+
   function safeResolve(folderId, relPath, forWrite = false) {
     const rootReal = getRoot(folderId);
     const raw = String(relPath || '').trim();
@@ -33,29 +36,22 @@ function createCodeFs({ dialog, fs, path }) {
       throw new Error('Absolute paths are not allowed.');
     }
     const segs = norm.split('/');
-    if (segs.some(s => !s || s === '.' || s === '..')) {
+    if (segs.some(s => /^[.\s]*$/.test(s))) {
       throw new Error('Invalid path segment.');
     }
     const abs = path.resolve(rootReal, ...segs);
     assertInside(rootReal, abs);
 
-    if (fs.existsSync(abs)) {
-      const real = fs.realpathSync(abs);
-      assertInside(rootReal, real);
-      return { rootReal, abs: real, rel: segs.join('/') };
-    }
+    // The deepest part of the path that is already there has to lead to a place inside the folder. A shortcut whose target is
+    // gone counts as there: writing through it would make a file wherever it points.
+    let there = abs;
+    while (!exists(there) && path.dirname(there) !== there) there = path.dirname(there);
+    let real;
+    try { real = fs.realpathSync(there); } catch (_) { throw new Error(`This shortcut leads nowhere: ${path.relative(rootReal, there) || norm}`); }
+    assertInside(rootReal, real);
+    if (there === abs) return { rootReal, abs: real, rel: segs.join('/') };
     if (!forWrite) throw new Error(`File not found: ${norm}`);
-
-    // Walk up until an existing parent is found and verify it is inside rootReal (blocks symlink escapes on new subdirs)
-    let probe = path.dirname(abs);
-    while (!fs.existsSync(probe)) {
-      const parent = path.dirname(probe);
-      if (parent === probe) break;
-      probe = parent;
-    }
-    const probeReal = fs.realpathSync(probe);
-    assertInside(rootReal, probeReal);
-    return { rootReal, abs, rel: segs.join('/') };
+    return { rootReal, abs: path.join(real, path.relative(there, abs)), rel: segs.join('/') };
   }
 
   async function pickFolder(parentWin) {
@@ -85,8 +81,8 @@ function createCodeFs({ dialog, fs, path }) {
   function listFiles(folderId) {
     const rootReal = getRoot(folderId);
     const out = [];
-    const walk = (dir, prefix) => {
-      if (out.length >= MAX_FILES) return;
+    const walk = (dir, prefix, above) => {
+      if (out.length >= MAX_FILES || above.includes(dir)) return;   // (a shortcut to a folder further up would go round in circles)
       let entries;
       try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch (_) { return; }
       entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -100,11 +96,11 @@ function createCodeFs({ dialog, fs, path }) {
         try { assertInside(rootReal, real); } catch (_) { continue; }
         let st;
         try { st = fs.statSync(real); } catch (_) { continue; }
-        if (st.isDirectory()) walk(real, rel);
+        if (st.isDirectory()) walk(real, rel, [...above, dir]);
         else if (st.isFile()) out.push(rel);
       }
     };
-    walk(rootReal, '');
+    walk(rootReal, '', []);
     return out;
   }
 
