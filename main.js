@@ -8,6 +8,7 @@ const fs = require('fs');
 const detector = require('./detector');
 const pickerHelper = require('./picker-sources');
 const { createCodeFs } = require('./codefs');
+const { createVenionStore } = require('./venionfs');
 const config = require('./config.json');
 const codeFs = createCodeFs({ dialog, fs, path });
 
@@ -561,6 +562,16 @@ ipcMain.handle('codefs:listFiles', (e, id) => { assertMainWindowIpc(e); return c
 ipcMain.handle('codefs:readFile', (e, id, p) => { assertMainWindowIpc(e); return codeFs.readFile(id, p); });
 ipcMain.handle('codefs:writeFile', (e, id, p, c) => { assertMainWindowIpc(e); return codeFs.writeFile(id, p, c); });
 ipcMain.handle('codefs:deleteFile', (e, id, p) => { assertMainWindowIpc(e); return codeFs.deleteFile(id, p); });
+
+// Venion's log (the deleted messages that plugin keeps): on a hard drive if there is one, else in the app's folder on the SSD
+let venion = null;
+const venionStore = () => venion || (venion = createVenionStore({ home: path.join(app.getPath('userData'), 'Venion'), saved: { get: () => prefs.venion, set: place => { prefs.venion = place; savePrefs(); } } }));
+for (const what of ['where', 'chat', 'all', 'count', 'put', 'del', 'pic', 'putPic', 'pics', 'purge']) {
+  ipcMain.handle('venion:' + what, (e, ...args) => {
+    if (![win, overlay].some(w => w && !w.isDestroyed() && e.sender === w.webContents) || !isSiteUrl(e.sender.getURL())) throw new Error('Unauthorized IPC caller.');
+    return venionStore()[what](...args);
+  });
+}
 
 app.on('second-instance', showWindow);
 app.on('will-quit', () => globalShortcut.unregisterAll());

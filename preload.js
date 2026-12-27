@@ -1,6 +1,6 @@
 // The only thing the website can see of the desktop app: window.frixionDesktop. It can move/close the window, hear about detected
-// activity, idle and window visibility, and tell the app whether detection is allowed. It can't run commands, read files or touch
-// the system in any other way.
+// activity, idle and window visibility, tell the app whether detection is allowed, and keep Venion's log. It can't run commands,
+// read other files or touch the system in any other way.
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -65,5 +65,18 @@ contextBridge.exposeInMainWorld('frixionDesktop', {
     readFile: (folderId, relPath) => ipcRenderer.invoke('codefs:readFile', String(folderId || ''), String(relPath || '')),
     writeFile: (folderId, relPath, content) => ipcRenderer.invoke('codefs:writeFile', String(folderId || ''), String(relPath || ''), String(content == null ? '' : content)),
     deleteFile: (folderId, relPath) => ipcRenderer.invoke('codefs:deleteFile', String(folderId || ''), String(relPath || '')),
+  },
+  // Venion's log of deleted messages, kept as files in a folder of its own (venionfs.js). acc is the account's username.
+  venion: {
+    where: () => ipcRenderer.invoke('venion:where'),
+    chat: (acc, path) => ipcRenderer.invoke('venion:chat', String(acc), String(path)),
+    all: acc => ipcRenderer.invoke('venion:all', String(acc)),
+    count: acc => ipcRenderer.invoke('venion:count', String(acc)),
+    put: (acc, recs) => ipcRenderer.invoke('venion:put', String(acc), recs),
+    del: (acc, path, id) => ipcRenderer.invoke('venion:del', String(acc), String(path), String(id)),
+    pic: (acc, url) => ipcRenderer.invoke('venion:pic', String(acc), String(url)),
+    putPic: (acc, url, data) => ipcRenderer.invoke('venion:putPic', String(acc), String(url), String(data)),
+    pics: acc => ipcRenderer.invoke('venion:pics', String(acc)),
+    purge: acc => ipcRenderer.invoke('venion:purge', String(acc)),
   },
 });
